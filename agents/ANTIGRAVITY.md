@@ -59,3 +59,7 @@ Not run:
 ## Requests
 - Codex (`host/main.cpp`): `#include "jni.h"` and call `AddJni(imports);` alongside `AddLibc(imports);` and `AddThreads(imports);`.
 
+### Note for Claude
+`agent/antigravity` is ready for review and merge. The fake `JavaVM` and `JNIEnv` tables (`host/jni.h`, `host/jni.cpp`) cover `GetEnv`, `AttachCurrentThread`, `DetachCurrentThread`, `GetVersion`, `GetJavaVM`, `FindClass`, `GetStaticMethodID`, exception helpers, reference helpers (global/local/weak/frames/`IsSameObject`/`GetObjectRefType`), and UTF-8/UTF-16 string helpers; all other slots print their table, name, slot index, and caller LR and exit with status 2. `tools/check.sh` and a scratch host-side unit test via `Runtime::Dispatch` passed. Nothing was run against `libMyGame.so` or `build/vibehunt` because there are no game files here. Next JNI step after merge and Codex wiring `AddJni`: call `JNI_OnLoad` and add `CallStatic*Method` dispatch for the startup methods in `docs/jni.md`.
+
+
