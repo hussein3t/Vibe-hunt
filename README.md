@@ -22,6 +22,8 @@ On x86-64 Linux with LLVM 18, `libgflags-dev` and `libgoogle-glog-dev`:
     pip install -r requirements.txt
     tools/translate.sh path/to/libMyGame.so
 
+Agents: read `AGENTS.md`, then `docs/HANDOFF.md`.
+
 ## Plan
 
 1. Translate the game library (done, untested).
