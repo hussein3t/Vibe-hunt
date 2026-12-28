@@ -35,4 +35,15 @@ On x86-64 Linux with LLVM 18, `libgflags-dev` and `libgoogle-glog-dev`:
 [reincomp](https://github.com/veritr1x/reincomp) (commit 3b9c7ef), MIT:
 see `third_party/reincomp-LICENSE`. `third_party/remill-include/` is from
 [Remill](https://github.com/lifting-bits/remill), Apache-2.0.
-`runtime/` is copied unchanged and is still Windows-specific.
+`runtime/` is copied unchanged from reincomp.
+
+## Where things stand (paused)
+
+`host/` is a new Linux loader. It binds the imports and starts running the
+game's initializers; about half of the imports (graphics, audio, assets and
+JNI among them) are not provided yet. `tools/complete.py` adds the entry
+points the first translation pass leaves out; it was stopped before it
+finished, so the current code has not been run with it.
+
+After `tools/translate.sh`, build with `tools/build.sh`, then run
+`build/vibehunt path/to/libMyGame.so`.
