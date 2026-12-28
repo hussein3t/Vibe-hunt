@@ -37,7 +37,16 @@ struct Thread {
 }
 }  // namespace
 
-uint64_t CallGuest(addr_t address, uint64_t x0, uint64_t x1, uint64_t x2) {
+namespace {
+std::map<std::string, addr_t> exports;
+}
+
+addr_t Export(const std::string &name) {
+  const auto found = exports.find(name);
+  return found == exports.end() ? 0 : found->second;
+}
+
+uint64_t CallGuest(addr_t address, uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3, uint64_t x4) {
   thread_local std::unique_ptr<Thread> thread = std::make_unique<Thread>();
   auto state = std::make_unique<State>();
   std::memset(state.get(), 0, sizeof(State));
@@ -48,6 +57,8 @@ uint64_t CallGuest(addr_t address, uint64_t x0, uint64_t x1, uint64_t x2) {
   state->gpr.x0.qword = x0;
   state->gpr.x1.qword = x1;
   state->gpr.x2.qword = x2;
+  state->gpr.x3.qword = x3;
+  state->gpr.x4.qword = x4;
   state->gpr.x30.qword = kReturn;
   runtime.Run(*state, address);
   return state->gpr.x0.qword;
@@ -125,6 +136,12 @@ int main(int argc, char **argv) {
       }
     }
   };
+  const auto *sections = reinterpret_cast<const Elf64_Shdr *>(file.data() + header->e_shoff);
+  for (int i = 0; i < header->e_shnum; ++i) {
+    if (sections[i].sh_type != SHT_DYNSYM) continue;
+    for (size_t n = 0; n < sections[i].sh_size / sizeof(Elf64_Sym); ++n)
+      if (symbols[n].st_shndx != SHN_UNDEF && symbols[n].st_value) exports[strings + symbols[n].st_name] = kBase + symbols[n].st_value;
+  }
   relocate(tag[DT_RELA], tag[DT_RELASZ]);
   relocate(tag[DT_JMPREL], tag[DT_PLTRELSZ]);
   runtime.AddTraces(kTraces, kTraceCount);
@@ -136,5 +153,6 @@ int main(int argc, char **argv) {
   for (size_t i = 0; i < count; ++i)
     if (init[i] && init[i] != ~uint64_t(0)) CallGuest(init[i]);
   std::fprintf(stderr, "vibehunt: ran %zu initializers\n", count);
+  StartApp();
   return 0;
 }

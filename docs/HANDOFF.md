@@ -59,8 +59,13 @@ Known gaps:
   `unresolved indirect target`.
 - About half the imports are missing: OpenGL ES, EGL, OpenSL ES,
   sockets, `setjmp`/`longjmp`, `dl_iterate_phdr` and others.
-- Nothing calls `JNI_OnLoad` or the Cocos2d-x native methods yet, and
-  `CallStatic*Method` is not implemented (it stops the program).
+- `host/app.cpp` calls `JNI_OnLoad`, `nativeSetContext` and
+  `nativeSetAudioDeviceInfo`, and all three return with the real library.
+- `host/jni.cpp` handles `GetMethodID` and `Call[Static]<Type>Method` (all
+  three argument forms). Each Java method is provided with `DefineJava`; a
+  missing one stops the program and prints its name. Only the float and
+  stack-argument paths the start-up uses have run; the rest is untested.
+- Next: a window with OpenGL ES, then `Cocos2dxRenderer.nativeInit`.
 - C++ exceptions thrown by the game are probably not supported.
 - pthread key destructors are not run.
 

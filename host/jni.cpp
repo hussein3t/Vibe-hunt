@@ -6,6 +6,8 @@
 // Surface data (known classes and static methods) comes from docs/jni.md.
 #include "jni.h"
 
+#include "format.h"
+
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -60,6 +62,7 @@ bool g_initialized = false;
 
 enum class ObjectKind {
   Class,
+  Object,  // text is its class name
   String,
   Exception,
 };
@@ -115,6 +118,10 @@ const char *const kKnownClasses[] = {
     "org/cocos2dx/lib/Cocos2dxVideoHelper",
     "org/cocos2dx/lib/Cocos2dxWebViewHelper",
     "org/cocos2dx/lib/GameControllerAdapter",
+};
+
+struct JniMethodInfo {
+  const char *class_name, *method_name, *signature;
 };
 
 // Static Java methods listed as "called" in docs/jni.md.
@@ -382,6 +389,121 @@ std::string Utf16ToUtf8(const uint16_t *chars, size_t len) {
   return out;
 }
 
+// Every method ID handed out; the ID is kMethodIdBase + 8 * index.
+std::vector<std::unique_ptr<JavaMethodName>> g_methods;
+std::map<std::string, JavaMethod> g_java;
+std::mutex g_methods_lock;
+
+addr_t MethodId(const std::string &class_name, const char *name, const char *sig) {
+  std::lock_guard lock(g_methods_lock);
+  for (size_t i = 0; i < g_methods.size(); ++i) {
+    const auto &m = *g_methods[i];
+    if (m.class_name == class_name && m.method_name == name && m.signature == sig) return kMethodIdBase + 8 * i;
+  }
+  g_methods.push_back(std::make_unique<JavaMethodName>(JavaMethodName{class_name, name, sig}));
+  return kMethodIdBase + 8 * (g_methods.size() - 1);
+}
+
+addr_t EnvFindClass(addr_t env, const char *name);
+
+std::string ClassOf(addr_t handle) {
+  auto &state = GetState();
+  std::lock_guard lock(state.lock);
+  auto obj = LookupObjectLocked(state, handle);
+  if (!obj) return "";
+  if (obj->kind == ObjectKind::String) return "java/lang/String";
+  return obj->text;
+}
+
+addr_t EnvGetObjectClass(addr_t env, addr_t object) {
+  const std::string name = ClassOf(object);
+  if (name.empty()) return 0;
+  return EnvFindClass(env, name.c_str());
+}
+
+addr_t EnvGetMethodID(addr_t /*env*/, addr_t clazz, const char *name, const char *sig) {
+  const std::string class_name = ClassOf(clazz);
+  if (class_name.empty() || !name || !sig) return 0;
+  return MethodId(class_name, name, sig);
+}
+
+// Where the arguments of a Java call come from.
+enum class Source { Registers, VaList, Array };
+
+JavaValue Invoke(State &state, Source source) {
+  recomp::bridge_detail::Arguments registers(state);
+  registers.Read<addr_t>();  // env
+  registers.Read<addr_t>();  // class or object
+  const addr_t id = registers.Read<addr_t>();
+  const JavaMethodName *method = nullptr;
+  {
+    std::lock_guard lock(g_methods_lock);
+    const size_t index = (id - kMethodIdBase) / 8;
+    if (id >= kMethodIdBase && index < g_methods.size()) method = g_methods[index].get();
+  }
+  if (!method) {
+    std::fprintf(stderr, "vibehunt: Java call with a bad method ID\n");
+    std::exit(2);
+  }
+  const auto found = g_java.find(method->class_name + "." + method->method_name);
+  if (found == g_java.end()) {
+    std::fprintf(stderr, "vibehunt: Java method not provided: %s.%s%s (called from %#llx)\n",
+                 method->class_name.c_str(), method->method_name.c_str(), method->signature.c_str(),
+                 static_cast<unsigned long long>(state.gpr.x30.qword));
+    std::exit(2);
+  }
+
+  const void *pointer = nullptr;
+  if (source != Source::Registers) pointer = reinterpret_cast<const void *>(registers.Read<addr_t>());
+  std::unique_ptr<recomp::VaArguments> list;
+  if (source == Source::VaList) list = std::make_unique<recomp::VaArguments>(pointer);
+  const auto *array = static_cast<const uint64_t *>(pointer);  // jvalue[]
+
+  std::vector<JavaValue> arguments;
+  const std::string &sig = method->signature;
+  for (size_t i = 1; i < sig.size() && sig[i] != ')'; ++i) {
+    const char type = sig[i];
+    while (sig[i] == '[') ++i;
+    if (sig[i] == 'L') i = sig.find(';', i);
+    JavaValue value;
+    if (type == 'F' || type == 'D') {
+      if (source == Source::Array) {
+        if (type == 'F') {
+          float f;
+          std::memcpy(&f, array++, sizeof(f));
+          value.d = f;
+        } else {
+          std::memcpy(&value.d, array++, sizeof(value.d));
+        }
+      } else {
+        value.d = list ? list->Floating() : registers.Read<double>();
+      }
+    } else {
+      const uint64_t raw = source == Source::Array ? *array++ : list ? list->Integer() : registers.Read<uint64_t>();
+      // Only the low bits of a narrow argument are meaningful.
+      if (type == 'Z' || type == 'B') value.i = raw & 0xff;
+      else if (type == 'I') value.i = static_cast<int32_t>(raw);
+      else value.i = static_cast<int64_t>(raw);
+    }
+    arguments.push_back(value);
+  }
+  return found->second(arguments);
+}
+
+// Fill the slot for one return type: (...), V (va_list) and A (jvalue array).
+void AddCalls(std::map<size_t, Bridge> &slots, size_t first, char type) {
+  const Source sources[] = {Source::Registers, Source::VaList, Source::Array};
+  for (size_t i = 0; i < 3; ++i) {
+    slots[first + i] = [source = sources[i], type](State &state) {
+      const JavaValue result = Invoke(state, source);
+      using recomp::bridge_detail::Return;
+      if (type == 'F') Return<float>(state, static_cast<float>(result.d));
+      else if (type == 'D') Return<double>(state, result.d);
+      else if (type != 'V') Return<int64_t>(state, result.i);
+    };
+  }
+}
+
 bool IsKnownClass(const std::string &name) {
   static const std::set<std::string> known(std::begin(kKnownClasses), std::end(kKnownClasses));
   return known.count(name) != 0;
@@ -592,11 +714,10 @@ addr_t EnvGetStaticMethodID(addr_t /*env*/, addr_t clazz, const char *name, cons
     }
     class_name = obj->text;
   }
-  for (size_t i = 0; i < kKnownStaticMethodCount; ++i) {
-    const auto &m = kKnownStaticMethods[i];
+  for (const auto &m : kKnownStaticMethods) {
     if (class_name == m.class_name && std::strcmp(name, m.method_name) == 0 &&
         std::strcmp(sig, m.signature) == 0) {
-      return kMethodIdBase + 8 * i;
+      return MethodId(class_name, name, sig);
     }
   }
   std::fprintf(stderr, "vibehunt: jni GetStaticMethodID: unknown method %s.%s%s\n",
@@ -1007,6 +1128,8 @@ void AddJni(Imports & /*imports*/) {
       {23, MakeBridge<void(addr_t, addr_t)>(EnvDeleteLocalRef)},
       {24, MakeBridge<uint8_t(addr_t, addr_t, addr_t)>(EnvIsSameObject)},
       {25, MakeBridge<addr_t(addr_t, addr_t)>(EnvNewLocalRef)},
+      {31, MakeBridge<addr_t(addr_t, addr_t)>(EnvGetObjectClass)},
+      {33, MakeBridge<addr_t(addr_t, addr_t, const char *, const char *)>(EnvGetMethodID)},
       {26, MakeBridge<int32_t(addr_t, int32_t)>(EnvEnsureLocalCapacity)},
       {113, MakeBridge<addr_t(addr_t, addr_t, const char *, const char *)>(EnvGetStaticMethodID)},
       {163, MakeBridge<addr_t(addr_t, const uint16_t *, int32_t)>(EnvNewString)},
@@ -1027,6 +1150,10 @@ void AddJni(Imports & /*imports*/) {
       {228, MakeBridge<uint8_t(addr_t)>(EnvExceptionCheck)},
       {232, MakeBridge<int32_t(addr_t, addr_t)>(EnvGetObjectRefType)},
   };
+  // Instance methods, then static methods.
+  for (const auto &[first, type] : {std::pair<size_t, char>{34, 'L'}, {37, 'Z'}, {49, 'I'}, {52, 'J'}, {55, 'F'}, {58, 'D'}, {61, 'V'},
+                                    {114, 'L'}, {117, 'Z'}, {129, 'I'}, {132, 'J'}, {135, 'F'}, {138, 'D'}, {141, 'V'}})
+    AddCalls(env_impl, first, type);
   for (size_t i = 0; i < kEnvTableCount; ++i) {
     const addr_t at = kEnvTableBase + 8 * i;
     g_env_table[i] = at;
@@ -1066,13 +1193,19 @@ bool JniGetStringUTF(addr_t handle, std::string &out) {
   return true;
 }
 
-const JniMethodInfo *JniGetMethodInfo(addr_t method_id) {
-  if (method_id < kMethodIdBase) return nullptr;
-  const addr_t offset = method_id - kMethodIdBase;
-  if (offset % 8 != 0) return nullptr;
-  const size_t index = static_cast<size_t>(offset / 8);
-  if (index >= kKnownStaticMethodCount) return nullptr;
-  return &kKnownStaticMethods[index];
+void DefineJava(const std::string &class_name, const std::string &method, JavaMethod body) {
+  g_java[class_name + "." + method] = std::move(body);
+}
+
+addr_t JniNewLocalObject(const std::string &class_name) {
+  auto &state = GetState();
+  std::lock_guard lock(state.lock);
+  auto obj = std::make_shared<ObjectData>(ObjectData{ObjectKind::Object, class_name});
+  return AddRefLocked(state, std::move(obj), kJniLocalRefType);
+}
+
+addr_t JniFindClass(const std::string &name) {
+  return EnvFindClass(GetJniEnv(), name.c_str());
 }
 
 }  // namespace hunt
