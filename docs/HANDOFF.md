@@ -35,7 +35,11 @@ Imports get fake addresses from `0x70000000` that dispatch to host functions.
 Worked (2026-12-28, on a 2-core Linux machine):
 - Translation and `tools/complete.py` finished: 42,897 entries.
 - `build/vibehunt` loads the library, runs all 57 initializers and exits
-  with status 0. That is all it does so far: no JNI, window or sound.
+  with status 0. That is all it does so far: no window or sound.
+- `host/jni.cpp` provides a fake `JavaVM` and `JNIEnv`, and `host/assets.cpp`
+  reads game assets from `VIBEHUNT_ASSETS` (both written by Antigravity,
+  merged by Claude). With them the initializers still run; 158 imports are
+  missing. `tests/assets_test.cpp` passes. The game does not call either yet.
 
 Not verified:
 - `tools/translate.sh` has never been run end to end on a clean folder. The
@@ -53,10 +57,10 @@ Known gaps:
 - `resume_points.py` cannot read the address at some `__remill_error` calls
   (451 at the last count). Those may show up as
   `unresolved indirect target`.
-- About half the imports are missing: OpenGL ES, EGL, OpenSL ES, AAssetManager,
+- About half the imports are missing: OpenGL ES, EGL, OpenSL ES,
   sockets, `setjmp`/`longjmp`, `dl_iterate_phdr` and others.
-- No JNI yet. The game is started by Java through `JNI_OnLoad` and
-  Cocos2d-x native methods.
+- Nothing calls `JNI_OnLoad` or the Cocos2d-x native methods yet, and
+  `CallStatic*Method` is not implemented (it stops the program).
 - C++ exceptions thrown by the game are probably not supported.
 - pthread key destructors are not run.
 

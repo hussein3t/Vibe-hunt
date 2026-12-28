@@ -10,11 +10,13 @@
 #include <vector>
 
 #include "common.h"
+#include "jni.h"
 
 extern const recomp::Trace kTraces[];
 extern const size_t kTraceCount;
 
 namespace hunt {
+void AddAssets(Imports &);
 recomp::Runtime runtime;
 
 namespace {
@@ -80,6 +82,8 @@ int main(int argc, char **argv) {
   Imports imports;
   AddLibc(imports);
   AddThreads(imports);
+  AddJni(imports);
+  AddAssets(imports);
   const auto *symbols = reinterpret_cast<const Elf64_Sym *>(kBase + tag[DT_SYMTAB]);
   const auto *strings = reinterpret_cast<const char *>(kBase + tag[DT_STRTAB]);
   std::map<std::string, addr_t> bound;

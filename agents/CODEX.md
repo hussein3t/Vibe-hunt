@@ -24,7 +24,10 @@ x86-64 Linux or WSL2, and the owner's copy of `libMyGame.so`.
 A clean translation runs the initializers and the test passes.
 
 ## Status
-_Not started. Claude got the initializers running on 2026-12-28; see "State"
+Task 3 was done for `AddJni` and `AddAssets` by Antigravity. Tasks 1 and 2 are
+not done.
+
+_Claude got the initializers running on 2026-12-28; see "State"
 in `docs/HANDOFF.md`._
 
 ## Requests
