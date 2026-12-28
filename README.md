@@ -3,7 +3,9 @@
 An unofficial, private PC port of the Android game Big Hunter (by Kakarod),
 built by translating its ARM64 game library to x86-64.
 
-**Status: early.** The game does not run yet. No game files are in this
+**Status: early.** The game library translates and compiles (37,478 functions,
+no compile failures), but the output has not been linked or run, so the game
+does not run yet. No game files are in this
 repository; you need your own copy. Do not share builds without the
 developer's permission.
 
@@ -22,7 +24,7 @@ On x86-64 Linux with LLVM 18, `libgflags-dev` and `libgoogle-glog-dev`:
 
 ## Plan
 
-1. Translate the game library (in progress).
+1. Translate the game library (done, untested).
 2. Provide the Android functions it imports on PC.
 3. Show the title screen.
 4. Mouse controls, sound, saves. Windows first.
