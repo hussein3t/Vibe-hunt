@@ -32,23 +32,19 @@ The library is mapped at `0x80000000`; guest and host addresses are the same.
 Imports get fake addresses from `0x70000000` that dispatch to host functions.
 
 ## State
-Worked:
-- First-pass translation of 37,478 functions, no compile failures.
-- Loader mapped, relocated and began running initializers. It stopped at an
-  address with no translated entry (`0x80892128`), the reason
-  `tools/complete.py` exists.
+Worked (2026-12-28, on a 2-core Linux machine):
+- Translation and `tools/complete.py` finished: 42,897 entries.
+- `build/vibehunt` loads the library, runs all 57 initializers and exits
+  with status 0. That is all it does so far: no JNI, window or sound.
 
 Not verified:
-- `tools/complete.py` has still not finished. It reached round 29 or later,
-  adding one entry per round. The cause was a chain of `st3 {..}[n]` lane
-  stores, each lane number counted as a new instruction kind. The script now
-  groups lane numbers together; **that change has not been run**.
-- No build has included the output of `complete.py`.
-- `tools/translate.sh` has never been run end to end.
-- Nothing about whether translated code computes correct results.
+- `tools/translate.sh` has never been run end to end on a clean folder. The
+  working objects came from several resumed runs while the scripts changed.
+- Nothing about whether translated code computes correct results, beyond the
+  initializers not crashing.
 
-Timing seen on a 2-core machine: first pass about 25 minutes, completion
-longer than that. Finished pieces are kept, so an interrupted run resumes.
+Timing: first pass about 25 minutes, completion longer than that. Finished
+pieces are kept, so an interrupted run resumes.
 
 Known gaps:
 - `runtime/aarch64_fallback.h` emulates multiple-structure loads and stores
@@ -65,10 +61,8 @@ Known gaps:
 - pthread key destructors are not run.
 
 ## Next tasks, in order
-1. Run `tools/complete.py` to the end. If it is slow to settle, look at what
-   each round adds (`extra-N/heads.txt` beside the object folder).
-2. Run `build/vibehunt` and add the imports it reports, until all initializers
-   finish.
-3. Test translated functions against known results.
-4. JNI environment and the calls `AppActivity` makes at start.
-5. Window, OpenGL ES, asset reading: title screen.
+1. Run `tools/translate.sh` on a clean folder and fix what it trips on.
+2. Test translated functions against known results.
+3. JNI environment and the calls `AppActivity` makes at start.
+4. Asset reading.
+5. Window and OpenGL ES: title screen.

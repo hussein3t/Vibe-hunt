@@ -3,9 +3,9 @@
 An unofficial, private PC port of the Android game Big Hunter (by Kakarod),
 built by translating its ARM64 game library to x86-64.
 
-**Status: early.** The game library translates and compiles (37,478 functions,
-no compile failures), but the output has not been linked or run, so the game
-does not run yet. No game files are in this
+**Status: early.** The translated game library loads and runs its 57 start-up
+routines on Linux. It shows nothing on screen yet.
+No game files are in this
 repository; you need your own copy. Do not share builds without the
 developer's permission.
 
@@ -39,13 +39,7 @@ see `third_party/reincomp-LICENSE`. `third_party/remill-include/` is from
 [Remill](https://github.com/lifting-bits/remill), Apache-2.0.
 `runtime/` is copied unchanged from reincomp.
 
-## Where things stand (paused)
-
-`host/` is a new Linux loader. It binds the imports and starts running the
-game's initializers; about half of the imports (graphics, audio, assets and
-JNI among them) are not provided yet. `tools/complete.py` adds the entry
-points the first translation pass leaves out; it was stopped before it
-finished, so the current code has not been run with it.
+## Run
 
 After `tools/translate.sh`, build with `tools/build.sh`, then run
-`build/vibehunt path/to/libMyGame.so`.
+`build/vibehunt path/to/libMyGame.so`. See `docs/HANDOFF.md` for the state.

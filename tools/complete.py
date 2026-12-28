@@ -53,7 +53,8 @@ for round_ in range(first, first + 40):
         untranslated_total = sum(1 for shape in shapes.values() if shape in untranslated)
         print(f'{len(untranslated)} instruction shapes, {untranslated_total} occurrences', flush=True)
     wanted |= {x + 4 for x, shape in shapes.items() if shape in untranslated and x + 4 in shapes}
-    missing = sorted(wanted - symbols('--defined-only'))
+    listed = {int(x, 16) for x in heads.read_text().split()}
+    missing = sorted((wanted | listed) - symbols('--defined-only'))
     if not missing:
         print('complete')
         break
