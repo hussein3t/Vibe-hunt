@@ -24,7 +24,38 @@ a reference; keep its licence notice if you copy code.
 `tools/check.sh` passes, and your status says what has and has not been run.
 
 ## Status
-_Not started. Replace this with what you did, what you ran and what happened._
+Added `host/jni.h` and `host/jni.cpp` implementing a minimal fake `JavaVM`
+(`JNIInvokeInterface_`, 8 slots) and `JNIEnv` (`JNINativeInterface_`, 233
+slots) exposed as `void AddJni(Imports &)`:
+- Uses synthetic unmapped addresses registered via `runtime.AddImport`:
+  `0x71000000` (`JNIInvokeInterface_`), `0x71010000` (`JNINativeInterface_`),
+  `0x72000000` (`jmethodID`), `0x73000000` (`jobject`/`jclass`/`jstring`).
+- Implemented `JavaVM`: `AttachCurrentThread`, `DetachCurrentThread`, `GetEnv`.
+- Implemented `JNIEnv`: `GetVersion`, `GetJavaVM`, `FindClass` (known classes
+  from `docs/jni.md`), `GetStaticMethodID` (known `called` static methods from
+  `docs/jni.md`), exception helpers (`ExceptionOccurred`, `ExceptionDescribe`,
+  `ExceptionClear`, `ExceptionCheck`), reference helpers (`PushLocalFrame`,
+  `PopLocalFrame`, `NewGlobalRef`, `DeleteGlobalRef`, `DeleteLocalRef`,
+  `IsSameObject`, `NewLocalRef`, `EnsureLocalCapacity`, `NewWeakGlobalRef`,
+  `DeleteWeakGlobalRef`, `GetObjectRefType`), and string helpers (`NewString`,
+  `GetStringLength`, `GetStringChars`, `ReleaseStringChars`, `NewStringUTF`,
+  `GetStringUTFLength`, `GetStringUTFChars`, `ReleaseStringUTFChars`,
+  `GetStringRegion`, `GetStringUTFRegion`, `GetStringCritical`,
+  `ReleaseStringCritical`).
+- All other slots print `vibehunt: unhandled <Table>.<Name> (slot <n>, called from <lr>)`
+  and exit with status 2.
+- Exposes host helpers `GetJniJavaVm()`, `GetJniEnv()`, `JniNewLocalString()`,
+  `JniGetStringUTF()`, and `JniGetMethodInfo()` in `host/jni.h`.
+
+Ran:
+- `tools/check.sh`: passed (`checks passed`).
+- `clang++-18 -std=c++20 -DADDRESS_SIZE_BITS=64 -Ithird_party/remill-include -Iruntime -Ihost -Wall -Wextra -Werror -c host/jni.cpp`: passed with no warnings.
+- Scratch host-side unit test calling the function table slots directly via `recomp::Runtime::Dispatch` (linking `host/jni.cpp` and `runtime/{runtime,cooperative_poll,format}.cpp`): passed (`GetEnv`/version checks, `FindClass`/`GetStaticMethodID` known + unknown exception path, ref types/`IsSameObject`/local frames, ASCII + UTF-8/UTF-16 surrogate pair string round-trips and bounds checks, and `DefineClass` printing its name and exiting with code 2).
+
+Not run:
+- Not tested against `libMyGame.so` or `build/vibehunt` (no game files).
+- `AddJni` is not yet called from `host/main.cpp` (owned by Codex).
 
 ## Requests
-_Changes you need in files you do not own._
+- Codex (`host/main.cpp`): `#include "jni.h"` and call `AddJni(imports);` alongside `AddLibc(imports);` and `AddThreads(imports);`.
+
