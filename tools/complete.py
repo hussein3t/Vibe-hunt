@@ -30,6 +30,7 @@ def instructions():
     shapes = {}
     for m in re.finditer(r'^ *([0-9a-f]+):\s+(\S+)[ \t]*([^<\n/]*)', out, re.M):
         operands = re.sub(r'#-?[0-9a-fx.]+', '#', m[3].strip())
+        operands = re.sub(r'\[\d+\]', '[#]', operands)  # vector lane numbers
         shapes[0x80000000 + int(m[1], 16)] = m[2] + ' ' + re.sub(r'\b([wxbhsdqv])\d+', r'\1', operands)
     return shapes
 
@@ -47,7 +48,7 @@ for round_ in range(first, first + 40):
     hits = collections.Counter(shapes[x - 4] for x in map(lambda v: int(v, 16), resume.read_text().split()) if x - 4 in shapes)
     # Only floating-point and SIMD instructions seen repeatedly: a stray hit on
     # an ordinary load or branch must not mark every one of them.
-    untranslated = {shape for shape, n in hits.items() if n >= 8 and re.match(r'(?!ldr|str|ldp|stp)\S+ (\{ )?[vsdqbh]\b', shape)}
+    untranslated = {shape for shape, n in hits.items() if (n >= 8 or re.search(r'\[#\]', shape) and shape.startswith(('ld', 'st'))) and re.match(r'(?!ldr|str|ldp|stp)\S+ (\{ )?[vsdqbh]\b', shape)}
     if round_ == first:
         untranslated_total = sum(1 for shape in shapes.values() if shape in untranslated)
         print(f'{len(untranslated)} instruction shapes, {untranslated_total} occurrences', flush=True)

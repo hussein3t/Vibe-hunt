@@ -22,7 +22,8 @@ x86-64 Linux or WSL2, and the owner's copy of `libMyGame.so`.
 `build/vibehunt` prints `ran 57 initializers` and exits cleanly.
 
 ## Status
-_Not started. Replace this with what you did, what you ran and what happened._
+_Codex has not started. Note from Claude, 2026-12-28: Claude worked on step 1
+and paused. See "State" in `docs/HANDOFF.md`, then carry on from there._
 
 ## Requests
 _Changes you need in files you do not own._

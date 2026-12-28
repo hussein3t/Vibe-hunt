@@ -39,9 +39,11 @@ Worked:
   `tools/complete.py` exists.
 
 Not verified:
-- `tools/complete.py` has never finished. When it was stopped it was in round
-  20, adding single digits per round, after earlier interruptions and
-  restarts. No build has included its output.
+- `tools/complete.py` has still not finished. It reached round 29 or later,
+  adding one entry per round. The cause was a chain of `st3 {..}[n]` lane
+  stores, each lane number counted as a new instruction kind. The script now
+  groups lane numbers together; **that change has not been run**.
+- No build has included the output of `complete.py`.
 - `tools/translate.sh` has never been run end to end.
 - Nothing about whether translated code computes correct results.
 
@@ -49,6 +51,9 @@ Timing seen on a 2-core machine: first pass about 25 minutes, completion
 longer than that. Finished pieces are kept, so an interrupted run resumes.
 
 Known gaps:
+- `runtime/aarch64_fallback.h` emulates multiple-structure loads and stores
+  only. Single-lane forms such as `st3 {..}[n]` are not handled there and will
+  stop the program if reached.
 - `resume_points.py` cannot read the address at some `__remill_error` calls
   (451 at the last count). Those may show up as
   `unresolved indirect target`.
@@ -60,8 +65,8 @@ Known gaps:
 - pthread key destructors are not run.
 
 ## Next tasks, in order
-1. Run `tools/complete.py` to the end. If it is slow to settle, improve how
-   `resume_points.py` finds addresses.
+1. Run `tools/complete.py` to the end. If it is slow to settle, look at what
+   each round adds (`extra-N/heads.txt` beside the object folder).
 2. Run `build/vibehunt` and add the imports it reports, until all initializers
    finish.
 3. Test translated functions against known results.
