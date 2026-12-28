@@ -5,7 +5,7 @@ Read `AGENTS.md` and `docs/HANDOFF.md` first. Then read the other files in
 
 ## Needs
 No game files. If you cannot reach the repository (for example in a chat
-window), ask the owner to paste `AGENTS.md`, `docs/HANDOFF.md`, the three
+window) and it is not public, ask the owner to paste `AGENTS.md`, `docs/HANDOFF.md`, the three
 files in `agents/`, `host/common.h` and `host/libc.cpp`. Reply with whole
 files. The owner commits them to your branch.
 
